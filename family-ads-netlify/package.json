@@ -1,0 +1,13 @@
+{
+  "name": "family-ads",
+  "version": "1.0.0",
+  "private": true,
+  "description": "家庭廣告牆：手機上傳圖片，平板循環播放",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

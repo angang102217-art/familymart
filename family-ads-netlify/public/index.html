@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>家庭廣告牆</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="廣告牆">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232748e8'/%3E%3Crect x='12' y='16' width='40' height='26' rx='3' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M24 52h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: 管理頁為手機優先的單欄卡片清單；播放頁為鋪滿螢幕的黑色舞台，控制列自動隱藏。 */
+:root {
+  --bg: #edf0f4;
+  --surface: #ffffff;
+  --surface2: #e3e8ee;
+  --fg: #12171f;
+  --muted: #566170;
+  --line: #d3d9e1;
+  --accent: #2748e8;
+  --accent-fg: #ffffff;
+  --danger: #c2362f;
+  --stage: #000000;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-num: "Space Grotesk", "Noto Sans TC", system-ui, sans-serif;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0f14;
+    --surface: #151a21;
+    --surface2: #1e242d;
+    --fg: #e9edf3;
+    --muted: #8e99a8;
+    --line: #29313c;
+    --accent: #7c93ff;
+    --accent-fg: #0c0f14;
+    --danger: #ff7a72;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+img { max-width: 100%; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-top: calc(20px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+}
+body.playing { overflow: hidden; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.wrap { max-width: 980px; margin: 0 auto; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.top > div { min-width: 0; }
+h1 { margin: 0; font-size: 1.75rem; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+h2 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.lead { margin: 4px 0 0; color: var(--muted); }
+.hint { margin: 14px 0 0; padding: 10px 14px; border-radius: var(--r); background: var(--surface2); color: var(--muted); font-size: .9rem; }
+
+.btn {
+  font: inherit; font-weight: 500; color: var(--fg);
+  min-height: 44px; padding: 0 16px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 700; padding: 0 22px; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+.btn.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+section { margin-top: 28px; }
+.drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  margin-top: 10px; min-height: 112px; padding: 18px 16px; text-align: center;
+  border: 2px dashed var(--line); border-radius: 14px; background: var(--surface);
+  cursor: pointer;
+}
+.drop.over, .drop:focus-within { border-color: var(--accent); }
+.drop-main { font-weight: 700; font-size: 1.05rem; color: var(--accent); }
+.drop-sub { font-size: .85rem; color: var(--muted); }
+
+.uploads { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.uploads li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: .9rem; }
+.uploads .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uploads .st { flex: none; color: var(--muted); }
+.uploads li.err .st { color: var(--danger); }
+
+.listhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.summary { margin: 0; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.sync { margin: 8px 0 0; color: var(--muted); font-size: .85rem; }
+.grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.emptymsg { margin: 14px 0 0; padding: 28px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 14px; }
+
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.thumb { position: relative; aspect-ratio: 16 / 10; background: var(--surface2); }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.card.off .thumb img { opacity: .35; filter: grayscale(1); }
+.num {
+  position: absolute; top: 8px; left: 8px; min-width: 32px; height: 32px; padding: 0 8px;
+  display: grid; place-items: center; border-radius: 16px;
+  background: var(--fg); color: var(--bg);
+  font-family: var(--font-num); font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums;
+}
+.card.off .num { background: var(--muted); font-family: var(--font-body); font-size: .8rem; }
+.body { padding: 12px; display: grid; gap: 10px; }
+.secrow { display: flex; align-items: center; gap: 10px; font-size: .95rem; }
+.secrow label { color: var(--muted); }
+select.sec {
+  font: inherit; font-family: var(--font-num); min-height: 40px; padding: 0 10px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.acts .btn { min-height: 42px; padding: 0 8px; font-size: .9rem; }
+.acts .wide { grid-column: 1 / -1; }
+.acts .del { color: var(--danger); }
+.acts .del.armed { color: #fff; }
+
+.footer { margin: 24px 0 0; font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.linkbtn { font: inherit; font-size: .85rem; color: var(--muted); background: none; border: 0; padding: 6px 0; text-decoration: underline; cursor: pointer; }
+
+.gate-form { margin-top: 22px; display: grid; gap: 10px; max-width: 360px; }
+.gate-form label { color: var(--muted); font-size: .9rem; }
+.gate-form input {
+  font: inherit; min-height: 48px; padding: 0 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+.gate-msg { margin: 0; color: var(--danger); font-size: .9rem; }
+
+#toast {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 10px;
+  background: var(--fg); color: var(--bg); font-size: .9rem; z-index: 90;
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+#toast.on { opacity: 1; }
+
+/* 播放舞台：固定黑底，不隨主題改變 */
+#stage { position: fixed; inset: 0; z-index: 50; background: var(--stage); overflow: hidden; color: #fff; }
+#stage.hide { cursor: none; }
+.layer { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: contain; opacity: 0; transition: opacity .8s ease; }
+.layer.on { opacity: 1; }
+.stage-empty { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 1.3rem; color: #c3cad6; }
+.ctl {
+  position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  transition: opacity .3s;
+}
+.ctl.t { top: 0; padding-top: calc(14px + env(safe-area-inset-top, 0px)); justify-content: space-between; background: linear-gradient(#000a, #0000); padding-bottom: 28px; }
+.ctl.t .grp { display: flex; gap: 10px; flex-wrap: wrap; }
+.ctl.b { bottom: 0; padding-top: 28px; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); justify-content: center; background: linear-gradient(#0000, #000a); }
+#stage.hide .ctl { opacity: 0; pointer-events: none; }
+.sbtn { font: inherit; min-height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid #ffffff55; background: #000000aa; color: #fff; cursor: pointer; }
+.sbtn:hover { background: #000000dd; border-color: #fff; }
+#count { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: #dfe4ec; min-width: 64px; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .layer, .ctl, #toast { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<main class="wrap" id="gate" hidden>
+  <h1>家庭廣告牆</h1>
+  <p class="lead">輸入全家共用的密碼。每台裝置只需要輸入一次。</p>
+  <form class="gate-form" id="gateForm">
+    <label for="pw">密碼</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button class="btn primary" type="submit" id="gateBtn">進入</button>
+    <p class="gate-msg" id="gateMsg" hidden></p>
+  </form>
+</main>
+
+<main class="wrap" id="manage" hidden>
+  <header class="top">
+    <div>
+      <h1>家庭廣告牆</h1>
+      <p class="lead">在手機選圖上傳，平板會接著播放。</p>
+    </div>
+    <button id="playBtn" class="btn primary" type="button">開始播放</button>
+  </header>
+  <p class="hint">平板用同一個網址打開，輸入一次密碼，按「開始播放」再按「全螢幕」。手機改完後，平板約一分鐘內會更新，也可以在播放畫面按「更新」立刻同步。</p>
+
+  <section aria-labelledby="h-add">
+    <h2 id="h-add">新增圖片</h2>
+    <label class="drop" id="drop" for="file">
+      <span class="drop-main">選擇圖片</span>
+      <span class="drop-sub">JPG、PNG、WebP、GIF，可一次選多張。大圖會自動縮小，單張上限約 4 MB。</span>
+    </label>
+    <input class="sr" id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif">
+    <ul class="uploads" id="uploads" aria-live="polite"></ul>
+  </section>
+
+  <section aria-labelledby="h-list">
+    <div class="listhead">
+      <h2 id="h-list">播放清單</h2>
+      <p class="summary" id="summary">載入中…</p>
+    </div>
+    <p class="sync" id="sync" hidden></p>
+    <ul class="grid" id="list"></ul>
+    <p class="emptymsg" id="emptyMsg" hidden>還沒有圖片。按上面的「選擇圖片」，上傳第一張。</p>
+  </section>
+
+  <p class="footer"><button class="linkbtn" id="logoutBtn" type="button">登出這台裝置</button></p>
+</main>
+
+<div id="stage" hidden>
+  <img class="layer" id="la" alt="">
+  <img class="layer" id="lb" alt="">
+  <p class="stage-empty" id="empty">正在載入廣告…</p>
+  <div class="ctl t">
+    <button class="sbtn" id="backBtn" type="button">返回管理</button>
+    <div class="grp">
+      <button class="sbtn" id="refreshBtn" type="button">更新</button>
+      <button class="sbtn" id="fsBtn" type="button" hidden>全螢幕</button>
+    </div>
+  </div>
+  <div class="ctl b">
+    <button class="sbtn" id="prevBtn" type="button">上一張</button>
+    <button class="sbtn" id="pauseBtn" type="button">暫停</button>
+    <button class="sbtn" id="nextBtn" type="button">下一張</button>
+    <span id="count"></span>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<noscript>這個頁面需要開啟 JavaScript。</noscript>
+
+<script>
+(function () {
+  var POLL_SECONDS = 60; // 自動檢查更新的間隔。調短會增加函式呼叫次數。
+  var MAX_UPLOAD = 4 * 1024 * 1024;
+  var $ = function (s) { return document.querySelector(s); };
+  var ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  var OK_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  var SECONDS = [3, 5, 8, 10, 15, 20, 30, 60];
+  var KEY = 'family-ads-passcode';
+
+  var slides = [];
+  var rev = -1;
+  var loaded = false;
+  var view = 'manage';
+  var pass = '';
+  try { pass = localStorage.getItem(KEY) || ''; } catch (e) { pass = ''; }
+  function savePass(v) { pass = v; try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* 只存在這次開啟中 */ } }
+
+  /* ---------- helpers ---------- */
+  var toastT;
+  function toast(msg) {
+    var t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 3800);
+  }
+  function errText(e) {
+    var c = e && e.code;
+    var m = {
+      too_large: '圖片太大，請換小一點的檔案',
+      http_413: '圖片太大，請換小一點的檔案',
+      unsupported_type: '不支援這種檔案，請用 JPG、PNG、WebP 或 GIF',
+      too_many: '圖片數量已達上限，請先刪除幾張',
+      busy: '很多人同時在改，請再試一次',
+      not_configured: '網站還沒有設定密碼，請看說明文件',
+      unauthorized: '密碼不對',
+      network: '連不上伺服器，請檢查網路後再試'
+    };
+    return m[c] || '發生問題，請再試一次';
+  }
+  function fmtDur(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m ? m + ' 分 ' + (s ? s + ' 秒' : '') : s + ' 秒';
+  }
+  function clampSec(n) { n = Number(n); return isFinite(n) ? Math.min(300, Math.max(2, n)) : 8; }
+  function playable() { return slides.filter(function (s) { return s.enabled; }); }
+  function byId(id) { return slides.filter(function (s) { return s.id === id; })[0]; }
+  function src(s) { return '/api/img/' + s.id; }
+
+  /* ---------- API ---------- */
+  async function api(method, path, body) {
+    var headers = { 'x-passcode': pass };
+    var init = { method: method, headers: headers };
+    if (body instanceof Blob) { init.body = body; headers['content-type'] = body.type; }
+    else if (body !== undefined) { init.body = JSON.stringify(body); headers['content-type'] = 'application/json'; }
+    var r;
+    try { r = await fetch('/api/' + path, init); } catch (e) { throw { code: 'network' }; }
+    if (r.status === 401) { var u = { code: 'unauthorized' }; throw u; }
+    if (!r.ok) {
+      var d = {};
+      try { d = await r.json(); } catch (e) { /* 非 JSON 回應 */ }
+      throw { code: d.error || ('http_' + r.status) };
+    }
+    return r.json();
+  }
+  function applyManifest(m) {
+    if (!m || !Array.isArray(m.slides) || typeof m.rev !== 'number') return;
+    if (loaded && m.rev <= rev) return;
+    rev = m.rev;
+    slides = m.slides.filter(function (s) { return s && ID_RE.test(s.id); }).map(function (s) {
+      return { id: s.id, seconds: clampSec(s.seconds), enabled: s.enabled !== false };
+    });
+    loaded = true;
+    renderManage();
+    onSlidesChanged();
+  }
+  async function guarded(fn) {
+    try { return await fn(); }
+    catch (e) {
+      if (e && e.code === 'unauthorized') { logout('密碼已變更，請重新輸入'); return; }
+      throw e;
+    }
+  }
+  async function mutate(method, path, body) {
+    try { applyManifest(await guarded(function () { return api(method, path, body); })); }
+    catch (e) { toast(errText(e)); }
+  }
+  var pollBusy = false;
+  async function poll(manual) {
+    if (!pass || pollBusy) return;
+    if (!manual && document.visibilityState !== 'visible') return;
+    pollBusy = true;
+    try {
+      var m = await guarded(function () { return api('GET', 'slides'); });
+      if (m) { applyManifest(m); $('#sync').hidden = true; if (manual) toast('已更新'); }
+    } catch (e) {
+      var s = $('#sync'); s.hidden = false; s.textContent = '連不上伺服器，稍後會再試。目前顯示的可能不是最新內容。';
+      if (manual) toast(errText(e));
+    }
+    pollBusy = false;
+  }
+  var pollTimer = null;
+  function startPolling() {
+    if (pollTimer) return;
+    pollTimer = setInterval(function () { poll(false); }, POLL_SECONDS * 1000);
+  }
+  function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') poll(false);
+  });
+
+  /* ---------- gate ---------- */
+  function logout(msg) {
+    savePass(''); stopPolling(); loaded = false; rev = -1; slides = [];
+    renderManage(); applyView();
+    var g = $('#gateMsg');
+    g.hidden = !msg; g.textContent = msg || '';
+  }
+  $('#logoutBtn').addEventListener('click', function () { logout(''); });
+  $('#gateForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var v = $('#pw').value; if (!v) return;
+    var btn = $('#gateBtn'), msg = $('#gateMsg');
+    btn.disabled = true; msg.hidden = true;
+    pass = v;
+    try {
+      var m = await api('GET', 'slides');
+      savePass(v); $('#pw').value = '';
+      loaded = false; rev = -1;
+      applyManifest(m); startPolling(); applyView();
+    } catch (err) {
+      pass = '';
+      msg.hidden = false; msg.textContent = errText(err);
+    }
+    btn.disabled = false;
+  });
+
+  /* ---------- manage view ---------- */
+  var cards = new Map();
+  var CARD_HTML =
+    '<div class="thumb"><img alt="" loading="lazy"><span class="num"></span></div>' +
+    '<div class="body">' +
+    '<div class="secrow"><label>每張顯示</label><select class="sec"></select></div>' +
+    '<div class="acts">' +
+    '<button class="btn" type="button" data-act="up">上移</button>' +
+    '<button class="btn" type="button" data-act="down">下移</button>' +
+    '<button class="btn wide" type="button" data-act="tog"></button>' +
+    '<button class="btn wide del" type="button" data-act="del">刪除</button>' +
+    '</div></div>';
+
+  function makeCard(id) {
+    var li = document.createElement('li');
+    li.className = 'card'; li.dataset.id = id; li.innerHTML = CARD_HTML;
+    var sel = li.querySelector('select');
+    sel.id = 'sec-' + id;
+    li.querySelector('label').htmlFor = sel.id;
+    SECONDS.forEach(function (v) {
+      var o = document.createElement('option'); o.value = v; o.textContent = v + ' 秒'; sel.appendChild(o);
+    });
+    return li;
+  }
+  function updateCard(li, s, idx, last, order) {
+    var img = li.querySelector('img');
+    var u = src(s);
+    if (img.getAttribute('src') !== u) img.setAttribute('src', u);
+    img.alt = '第 ' + (idx + 1) + ' 張廣告';
+    li.querySelector('.num').textContent = s.enabled ? String(order) : '停';
+    li.classList.toggle('off', !s.enabled);
+    var sel = li.querySelector('select');
+    if (document.activeElement !== sel) {
+      if (SECONDS.indexOf(s.seconds) < 0) {
+        var has = sel.querySelector('option[data-x]');
+        if (!has) { has = document.createElement('option'); has.dataset.x = '1'; sel.appendChild(has); }
+        has.value = s.seconds; has.textContent = s.seconds + ' 秒';
+      }
+      sel.value = String(s.seconds);
+    }
+    li.querySelector('[data-act="up"]').disabled = idx === 0;
+    li.querySelector('[data-act="down"]').disabled = idx === last;
+    li.querySelector('[data-act="tog"]').textContent = s.enabled ? '暫停這張' : '恢復播放';
+  }
+  function renderManage() {
+    var list = $('#list'), seen = new Set(), k = 0;
+    slides.forEach(function (s, i) {
+      var li = cards.get(s.id);
+      if (!li) { li = makeCard(s.id); cards.set(s.id, li); }
+      updateCard(li, s, i, slides.length - 1, s.enabled ? ++k : 0);
+      if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null);
+      seen.add(s.id);
+    });
+    cards.forEach(function (li, id) { if (!seen.has(id)) { li.remove(); cards.delete(id); } });
+    var on = playable();
+    var total = on.reduce(function (a, s) { return a + s.seconds; }, 0);
+    $('#emptyMsg').hidden = !(loaded && slides.length === 0);
+    $('#summary').textContent = !loaded ? '載入中…' :
+      slides.length === 0 ? '' :
+      on.length === 0 ? '共 ' + slides.length + ' 張，目前都已暫停' :
+      '共 ' + slides.length + ' 張，播放中 ' + on.length + ' 張，一輪約 ' + fmtDur(total);
+  }
+
+  /* ---------- edits ---------- */
+  var moving = false;
+  async function move(id, d) {
+    if (moving) return;
+    var ids = slides.map(function (s) { return s.id; });
+    var i = ids.indexOf(id), j = i + d;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    moving = true;
+    await mutate('POST', 'order', { ids: ids });
+    moving = false;
+  }
+  $('#list').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-act]'); if (!b) return;
+    var id = b.closest('.card').dataset.id, act = b.dataset.act;
+    if (act === 'up') move(id, -1);
+    else if (act === 'down') move(id, 1);
+    else if (act === 'tog') { var s = byId(id); if (s) mutate('PATCH', 'slides/' + id, { enabled: !s.enabled }); }
+    else if (act === 'del') {
+      if (b.dataset.arm === '1') { mutate('DELETE', 'slides/' + id); return; }
+      b.dataset.arm = '1'; b.textContent = '再按一次確定刪除'; b.classList.add('armed');
+      setTimeout(function () { b.dataset.arm = ''; b.textContent = '刪除'; b.classList.remove('armed'); }, 3500);
+    }
+  });
+  $('#list').addEventListener('change', function (e) {
+    var sel = e.target.closest('select.sec'); if (!sel) return;
+    mutate('PATCH', 'slides/' + sel.closest('.card').dataset.id, { seconds: clampSec(sel.value) });
+  });
+
+  /* ---------- upload ---------- */
+  async function shrink(file) {
+    if (file.type === 'image/gif') return file;
+    var LIMIT = 3.5 * 1024 * 1024;
+    var bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { return file; }
+    try {
+      var max = 2048, q = 0.86;
+      for (var attempt = 0; attempt < 4; attempt++) {
+        var sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        if (attempt === 0 && sc === 1 && file.size <= 2.5 * 1024 * 1024) return file;
+        var w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bmp, 0, 0, w, h);
+        var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', q); });
+        if (blob && blob.size <= LIMIT) return (file.size <= LIMIT && file.size <= blob.size) ? file : blob;
+        max = Math.round(max * 0.8); q = Math.max(0.6, q - 0.08);
+      }
+      return file;
+    } catch (e) { return file; }
+    finally { if (bmp.close) bmp.close(); }
+  }
+  function addRow(name) {
+    var li = document.createElement('li');
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name;
+    var st = document.createElement('span'); st.className = 'st';
+    li.appendChild(nm); li.appendChild(st); $('#uploads').appendChild(li);
+    return {
+      set: function (t) { st.textContent = t; },
+      done: function () { st.textContent = '完成'; setTimeout(function () { li.remove(); }, 1200); },
+      fail: function (t) { li.classList.add('err'); st.textContent = t; setTimeout(function () { li.remove(); }, 9000); }
+    };
+  }
+  var uploading = false;
+  async function handleFiles(fileList) {
+    if (uploading || !pass) return;
+    uploading = true;
+    var files = Array.prototype.slice.call(fileList);
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var row = addRow(f.name || '圖片');
+      try {
+        var type = (f.type || '').toLowerCase();
+        if (OK_TYPES.indexOf(type) < 0) throw { code: 'unsupported_type' };
+        row.set('處理中…');
+        var blob = await shrink(f);
+        if (blob.size > MAX_UPLOAD) throw { code: 'too_large' };
+        row.set('上傳中…');
+        applyManifest(await guarded(function () { return api('POST', 'slides', blob); }));
+        row.done();
+      } catch (e) { row.fail(errText(e)); }
+    }
+    uploading = false;
+  }
+  $('#file').addEventListener('change', function (e) {
+    var fl = e.target.files; if (fl && fl.length) handleFiles(fl);
+    e.target.value = '';
+  });
+  var drop = $('#drop');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+
+  /* ---------- play view ---------- */
+  var layers = [$('#la'), $('#lb')], front = 0;
+  var curId = null, lastIdx = 0, paused = false, timer = null;
+
+  function clearTimer() { clearTimeout(timer); timer = null; }
+  function schedule(sec) {
+    clearTimer();
+    if (paused || view !== 'play') return;
+    timer = setTimeout(function () { step(1); }, clampSec(sec) * 1000);
+  }
+  function showEmpty() {
+    clearTimer(); curId = null;
+    layers.forEach(function (l) { l.classList.remove('on'); });
+    var e = $('#empty'); e.hidden = false;
+    e.textContent = !loaded ? '正在載入廣告…' :
+      slides.length === 0 ? '還沒有圖片。請在手機打開這個網址上傳。' : '所有圖片都已暫停播放。';
+    $('#count').textContent = '';
+  }
+  function show(list, idx) {
+    var s = list[idx]; lastIdx = idx;
+    $('#empty').hidden = true;
+    $('#count').textContent = (idx + 1) + ' / ' + list.length;
+    var already = curId === s.id && layers[front].classList.contains('on');
+    curId = s.id;
+    schedule(s.seconds);
+    if (!already) {
+      var cur = layers[front], back = layers[1 - front];
+      back.src = src(s);
+      var swap = function () {
+        if (curId !== s.id) return;
+        back.classList.add('on'); cur.classList.remove('on'); front = 1 - front;
+      };
+      var p = back.decode ? back.decode() : Promise.resolve();
+      p.then(swap, function () { schedule(2); });
+    }
+    if (list.length > 1) {
+      var nx = list[(idx + 1) % list.length];
+      var im = new Image(); im.src = src(nx);
+    }
+  }
+  function step(d) {
+    var list = playable();
+    if (!list.length) { showEmpty(); return; }
+    var i = list.findIndex(function (s) { return s.id === curId; });
+    i = i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length;
+    show(list, i);
+  }
+  function onSlidesChanged() {
+    if (view !== 'play') return;
+    var list = playable();
+    if (!list.length) { showEmpty(); return; }
+    var i = list.findIndex(function (s) { return s.id === curId; });
+    if (i < 0) show(list, Math.min(lastIdx, list.length - 1));
+    else $('#count').textContent = (i + 1) + ' / ' + list.length;
+  }
+
+  var stage = $('#stage'), hideT;
+  function poke() {
+    stage.classList.remove('hide'); clearTimeout(hideT);
+    hideT = setTimeout(function () { stage.classList.add('hide'); }, 3000);
+  }
+  ['pointermove', 'pointerdown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function () { if (view === 'play') poke(); });
+  });
+  $('#prevBtn').addEventListener('click', function () { step(-1); });
+  $('#nextBtn').addEventListener('click', function () { step(1); });
+  $('#refreshBtn').addEventListener('click', function () { poll(true); });
+  $('#pauseBtn').addEventListener('click', function () {
+    paused = !paused;
+    $('#pauseBtn').textContent = paused ? '繼續' : '暫停';
+    if (paused) clearTimer();
+    else { var s = byId(curId); schedule(s ? s.seconds : 8); }
+  });
+  $('#backBtn').addEventListener('click', function () { location.hash = '#manage'; });
+  var fsBtn = $('#fsBtn');
+  if (document.fullscreenEnabled) fsBtn.hidden = false;
+  fsBtn.addEventListener('click', function () {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch(function () { toast('這個瀏覽器不允許全螢幕'); });
+    } catch (e) { toast('這個瀏覽器不允許全螢幕'); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (view !== 'play') return;
+    if (e.key === 'ArrowRight') step(1);
+    else if (e.key === 'ArrowLeft') step(-1);
+    else if (e.key === ' ') { e.preventDefault(); $('#pauseBtn').click(); }
+  });
+
+  var lock = null;
+  async function keepAwake() {
+    try {
+      if (view === 'play' && 'wakeLock' in navigator && !lock) {
+        lock = await navigator.wakeLock.request('screen');
+        lock.addEventListener('release', function () { lock = null; });
+      }
+    } catch (e) { lock = null; }
+  }
+  function releaseLock() { try { if (lock) lock.release(); } catch (e) { /* 略過 */ } lock = null; }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') keepAwake();
+  });
+
+  /* ---------- view switching ---------- */
+  function applyView() {
+    view = location.hash === '#play' ? 'play' : 'manage';
+    var authed = !!pass;
+    $('#gate').hidden = authed;
+    $('#manage').hidden = !authed || view !== 'manage';
+    stage.hidden = !authed || view !== 'play';
+    document.body.classList.toggle('playing', authed && view === 'play');
+    if (authed && view === 'play') {
+      paused = false; $('#pauseBtn').textContent = '暫停';
+      poke(); keepAwake();
+      if (loaded) { curId = null; step(1); } else showEmpty();
+    } else {
+      clearTimer(); releaseLock();
+      try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* 略過 */ }
+    }
+    if (!authed) setTimeout(function () { var p = $('#pw'); if (p && !p.disabled) p.focus(); }, 0);
+  }
+  $('#playBtn').addEventListener('click', function () {
+    location.hash = '#play';
+    try { if (document.fullscreenEnabled) document.documentElement.requestFullscreen().catch(function () {}); } catch (e) { /* 略過 */ }
+  });
+  window.addEventListener('hashchange', applyView);
+
+  /* ---------- start ---------- */
+  applyView();
+  renderManage();
+  if (pass) {
+    startPolling();
+    poll(false);
+  }
+})();
+</script>
+</body>
+</html>
